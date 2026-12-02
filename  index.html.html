@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fff4f7">
+<title>ふわふわメモリー｜神経衰弱</title>
+<style>
+  :root { --ink:#514653; --pink:#ff8fb1; --pink-dark:#ed6f99; --cream:#fffaf0; --lav:#eee8ff; --mint:#e6f7ef; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; padding:24px 14px 36px;
+    font-family: system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink); background:radial-gradient(circle at 12% 8%,#ffe3ed 0 10%,transparent 30%),radial-gradient(circle at 90% 20%,#e9e4ff 0 8%,transparent 28%),#fff9f4;
+  }
+  .app { width:min(100%,560px); margin:auto; }
+  header { text-align:center; margin:8px 0 18px; }
+  .eyebrow { font-size:12px; letter-spacing:.18em; color:#b47c95; font-weight:800; }
+  h1 { font-size:clamp(27px,7vw,38px); margin:5px 0 4px; letter-spacing:.04em; }
+  .subtitle { margin:0; color:#887b89; font-size:14px; }
+  .panel { background:#ffffffd9; border:1px solid #f4dce7; border-radius:24px; padding:16px; box-shadow:0 10px 30px #b98da51a; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
+  .stat { background:var(--cream); border-radius:16px; padding:9px 4px; text-align:center; }
+  .stat span { display:block; color:#a28d9b; font-size:11px; font-weight:700; }
+  .stat strong { display:block; font-size:21px; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .toolbar { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:0 0 14px; }
+  button { font:inherit; cursor:pointer; border:0; }
+  .pill { border:1px solid #f1d7e2; color:#806b79; background:white; border-radius:999px; padding:8px 14px; font-size:13px; font-weight:700; }
+  .pill[aria-pressed="true"] { color:#fff; background:var(--pink); border-color:var(--pink); }
+  .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; perspective:900px; }
+  .card { aspect-ratio: .78; position:relative; padding:0; border-radius:16px; background:transparent; transform-style:preserve-3d; transition:transform .38s; }
+  .card.flipped { transform:rotateY(180deg); }
+  .card:focus-visible { outline:3px solid #9d83d8; outline-offset:3px; }
+  .face { position:absolute; inset:0; display:grid; place-items:center; border-radius:16px; backface-visibility:hidden; }
+  .back { color:#fff; font-size:clamp(22px,6vw,32px); background:linear-gradient(145deg,#ffb4ca,#f58fb2); border:2px solid #fff; box-shadow:0 4px 0 #e77d9f; }
+  .back::after { content:"✿"; opacity:.8; }
+  .front { transform:rotateY(180deg); background:linear-gradient(145deg,#fff,#fff5f8); border:2px solid #f4d9e5; font-size:clamp(29px,9vw,48px); box-shadow:0 4px 0 #f1e2e9; }
+  .card.matched .front { background:var(--mint); border-color:#bfe8d2; box-shadow:0 4px 0 #c9e8d7; }
+  .card:disabled { cursor:default; }
+  .message { min-height:26px; text-align:center; color:#987c91; font-size:13px; margin:13px 0 2px; }
+  .actions { display:flex; justify-content:center; margin-top:12px; }
+  .primary { color:white; background:linear-gradient(135deg,#ff9fbd,#f17fa7); padding:12px 25px; border-radius:999px; font-weight:800; box-shadow:0 4px 0 #dc7296; transition:transform .1s; }
+  .primary:active { transform:translateY(3px); box-shadow:0 1px 0 #dc7296; }
+  .hint { text-align:center; font-size:12px; color:#a394a0; margin:17px 0 0; }
+  .overlay { position:fixed; inset:0; display:none; place-items:center; padding:20px; background:#57445566; }
+  .overlay.show { display:grid; }
+  .modal { width:min(100%,340px); text-align:center; padding:26px 22px; border-radius:26px; background:#fffafc; box-shadow:0 18px 60px #4e304033; }
+  .modal .big { font-size:52px; }
+  .modal h2 { margin:4px 0 8px; }
+  .modal p { color:#8b7b88; margin:5px 0 18px; line-height:1.7; }
+  @media (max-width:380px) { .panel{padding:11px}.board{gap:6px}.card,.face{border-radius:12px} }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <div class="eyebrow">FLUFFY LITTLE GAME</div>
+    <h1>ふわふわメモリー</h1>
+    <p class="subtitle">おなじ動物さんを見つけてね！</p>
+  </header>
+  <section class="panel" aria-label="神経衰弱ゲーム">
+    <div class="stats">
+      <div class="stat"><span>手数</span><strong id="moves">0</strong></div>
+      <div class="stat"><span>ペア</span><strong id="pairs">0 / 8</strong></div>
+      <div class="stat"><span>じかん</span><strong id="time">00:00</strong></div>
+    </div>
+    <div class="toolbar" aria-label="難易度">
+      <button class="pill" id="easy" aria-pressed="true">かんたん 4×4</button>
+      <button class="pill" id="hard" aria-pressed="false">ちょいむず 6×4</button>
+    </div>
+    <div class="board" id="board" aria-label="カード一覧"></div>
+    <p class="message" id="message" aria-live="polite">カードを2まいめくってみよう！</p>
+    <div class="actions"><button class="primary" id="restart">最初からあそぶ</button></div>
+  </section>
+  <p class="hint">同じ絵柄を2まい見つけたらペア成立！</p>
+</main>
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <div class="modal">
+    <div class="big">🎉</div>
+    <h2 id="winTitle">ぜんぶ見つけた！</h2>
+    <p id="result"></p>
+    <button class="primary" id="again">もういっかい！</button>
+  </div>
+</div>
+<script>
+(() => {
+  const animals = ["🐥","🐰","🐱","🐼","🐸","🦊","🐧","🐻","🐨","🐹","🦉","🐙"];
+  const board = document.getElementById("board");
+  const movesEl = document.getElementById("moves");
+  const pairsEl = document.getElementById("pairs");
+  const timeEl = document.getElementById("time");
+  const message = document.getElementById("message");
+  const overlay = document.getElementById("overlay");
+  const result = document.getElementById("result");
+  let columns = 4, deck = [], first = null, locked = false, moves = 0, pairs = 0;
+  let seconds = 0, timer = null, started = false;
+
+  const shuffle = arr => {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+  const formatTime = n => `${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;
+  function startTimer() {
+    if (started) return;
+    started = true;
+    timer = setInterval(() => { seconds++; timeEl.textContent = formatTime(seconds); }, 1000);
+  }
+  function updateStats() {
+    movesEl.textContent = moves;
+    pairsEl.textContent = `${pairs} / ${deck.length/2}`;
+    timeEl.textContent = formatTime(seconds);
+  }
+  function newGame(cols = columns) {
+    columns = cols;
+    clearInterval(timer); timer = null; started = false;
+    first = null; locked = false; moves = 0; pairs = 0; seconds = 0;
+    overlay.classList.remove("show");
+    const count = columns === 4 ? 8 : 12;
+    deck = shuffle([...animals.slice(0,count), ...animals.slice(0,count)]);
+    board.style.gridTemplateColumns = `repeat(${columns}, minmax(0,1fr))`;
+    board.innerHTML = "";
+    deck.forEach((animal, index) => {
+      const card = document.createElement("button");
+      card.className = "card";
+      card.type = "button";
+      card.setAttribute("aria-label", `カード ${index+1}、裏向き`);
+      card.dataset.animal = animal;
+      card.innerHTML = '<span class="face back"></span><span class="face front"></span>';
+      card.querySelector(".front").textContent = animal;
+      card.addEventListener("click", () => flip(card));
+      board.appendChild(card);
+    });
+    updateStats();
+    message.textContent = "カードを2まいめくってみよう！";
+    document.getElementById("easy").setAttribute("aria-pressed", String(columns === 4));
+    document.getElementById("hard").setAttribute("aria-pressed", String(columns === 6));
+  }
+  function flip(card) {
+    if (locked || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+    startTimer();
+    card.classList.add("flipped");
+    card.setAttribute("aria-label", `表向き ${card.dataset.animal}`);
+    if (!first) { first = card; return; }
+    moves++;
+    updateStats();
+    if (first.dataset.animal === card.dataset.animal) {
+      first.classList.add("matched"); card.classList.add("matched");
+      first.disabled = true; card.disabled = true;
+      pairs++; first = null; updateStats();
+      message.textContent = "やった！ペア発見！";
+      if (pairs === deck.length/2) finish();
+    } else {
+      locked = true;
+      const previous = first;
+      first = null;
+      message.textContent = "おしい！もういちどチャレンジ";
+      setTimeout(() => {
+        previous.classList.remove("flipped");
+        card.classList.remove("flipped");
+        previous.setAttribute("aria-label", "裏向きのカード");
+        card.setAttribute("aria-label", "裏向きのカード");
+        locked = false;
+      }, 850);
+    }
+  }
+  function finish() {
+    clearInterval(timer);
+    message.textContent = "ぜんぶのペアを見つけたよ！";
+    result.textContent = `${moves}手・${formatTime(seconds)}でクリア！`;
+    setTimeout(() => overlay.classList.add("show"), 450);
+  }
+  document.getElementById("restart").addEventListener("click", () => newGame(columns));
+  document.getElementById("again").addEventListener("click", () => newGame(columns));
+  document.getElementById("easy").addEventListener("click", () => newGame(4));
+  document.getElementById("hard").addEventListener("click", () => newGame(6));
+  newGame();
+})();
+</script>
+</body>
+</html>
